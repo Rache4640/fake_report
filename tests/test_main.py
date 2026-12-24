@@ -26,3 +26,7 @@ def test_saves_to_output_dir_and_opens(tmp_path, monkeypatch, flags, opened):
     monkeypatch.setattr("sys.argv", ["main.py", "report.pdf", *flags])
     assert main.main() == 0
     assert calls == [str(tmp_path / "report_synthetic.pdf")] * opened
+
+
+def test_tilde_is_the_home_folder():
+    assert main.to_path(r"~\a.pdf") == Path.home() / "a.pdf"

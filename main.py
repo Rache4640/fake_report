@@ -8,7 +8,8 @@ from urllib.parse import unquote
 from src.pipeline import process_pdf
 
 # ===== כאן מזינים את הנתיב לדוח המקורי (בין המירכאות) =====
-INPUT_PDF = r"C:\Users\rache\Downloads\מסמכים\n_r_10_n.pdf"
+# הסימן ~ מחליף את C:\Users\<שם המשתמש>, כדי שהשם לא יעלה לגיט
+INPUT_PDF = r"~\Downloads\מסמכים\n_r_10_n.pdf"
 
 # התיקייה שבה נשמר הדוח החדש
 OUTPUT_DIR = Path.home() / "Downloads"
@@ -19,7 +20,7 @@ def to_path(value: str) -> Path:
     value = value.strip().strip('"')
     if value.lower().startswith("file:"):
         value = unquote(value[len("file:"):]).lstrip("/\\")
-    return Path(value)
+    return Path(value).expanduser()
 
 
 def open_file(path: str) -> None:

@@ -47,7 +47,7 @@ class TypeAParser(BaseParser):
     @staticmethod
     def _snap_location(name: str, counts: Counter) -> str:
         """
-        מיישר קריאה משובשת לשם השכיח שהיא דומה לו (גלילון -> גליליון).
+        מיישר קריאה משובשת לשם השכיח שהיא דומה לו (ירושלם -> ירושלים).
         שם שנקרא פעם אחת בלבד נחשב לשיבוש ומוחלף בשם השכיח ביותר.
         """
         ranked = [candidate for candidate, _ in counts.most_common()]

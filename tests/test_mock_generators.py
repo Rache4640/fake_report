@@ -7,8 +7,8 @@ from src.parsers.type_a_parser import TypeAParser
 from src.parsers.type_b_parser import TypeBParser
 
 REPORT_A = TypeAParser().parse(
-    "02/03/2025 יום ראשון גליליון 08:00 15:00 00:30 6.50\n"
-    "08/03/2025 שבת גליליון 09:00 16:00 00:30 6.50"
+    "02/03/2025 יום ראשון ירושלים 08:00 15:00 00:30 6.50\n"
+    "08/03/2025 שבת ירושלים 09:00 16:00 00:30 6.50"
 )
 REPORT_B = TypeBParser().parse(
     "מחיר לשעה 40.00\n2/2/25 8:00 11:00 3.00\n4/2/25 8:00 11:00 3.00"

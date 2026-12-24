@@ -9,8 +9,9 @@ from src.parsers.type_a_parser import TypeAParser
 from src.parsers.type_b_parser import TypeBParser
 
 TYPE_A_TEXT = (
-    'נ.ע. הנשר כח אדם בע"מ\n'
-    "02/10/2022 יום ראשון גליליון 08:00 15:00 00:30 6.50"
+    'חברה לדוגמה בע"מ\n'
+    "תאריך יום מקום כניסה יציאה הפסקה\n"
+    "02/10/2022 יום ראשון ירושלים 08:00 15:00 00:30 6.50"
 )
 
 
@@ -35,12 +36,12 @@ def test_unknown_report_type_raises(text):
 
 def test_type_a_parsing_flow():
     report = TypeAParser().parse(TYPE_A_TEXT)
-    assert report.company_name == 'נ.ע. הנשר כח אדם בע"מ'
+    assert report.company_name == 'חברה לדוגמה בע"מ'
     assert report.summary.total_days == 1
     assert report.summary.total_hours == 6.5
     row = report.rows[0]
     assert (row.date, row.day_of_week, row.location) == (
-        "02/10/2022", "ראשון", "גליליון",
+        "02/10/2022", "ראשון", "ירושלים",
     )
     assert (row.entry_time, row.exit_time, row.break_time) == (
         "08:00", "15:00", "00:30",
@@ -69,7 +70,7 @@ def test_type_b_repairs_misread_rows():
         "3.03 14:12 8:10 nw 23/4/23,\n"  # חודש ושעה שגויים
         "317 14:10 8:00 ww 31/1/23 |"
     )
-    report = TypeBParser().parse("מחירלשעה 3235 ₪", numeric)
+    report = TypeBParser().parse("מחירלשעה 4015 ₪", numeric)
     assert [(r.date[:5], r.entry_time, r.exit_time) for r in report.rows] == [
         ("01/01", "08:01", "11:05"),
         ("02/01", "08:03", "11:03"),
@@ -77,7 +78,7 @@ def test_type_b_repairs_misread_rows():
         ("23/01", "08:10", "11:12"),
         ("31/01", "08:00", "11:10"),
     ]
-    assert report.summary.hourly_rate == 32.35
+    assert report.summary.hourly_rate == 40.15
 
 
 def test_warns_when_hours_do_not_match_printed_total(caplog):
