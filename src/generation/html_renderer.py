@@ -1,236 +1,114 @@
-# src/generation/html_renderer.py
-
-from typing import Any, Dict
+from html import escape
 from pathlib import Path
+from typing import Any, Dict
+
 from .base_renderer import BaseRenderer
 from .layouts import REPORT_LAYOUTS
 
+STYLES = """
+@page { size: A4; margin: 14mm 14mm 16mm;
+        @bottom-center { content: element(footer); } }
+* { box-sizing: border-box; }
+body { margin: 0; direction: rtl; color: #1c2733; font-size: 9.5pt;
+       font-family: Arial, 'Noto Sans Hebrew', 'DejaVu Sans', sans-serif; }
+.footer { position: running(footer); text-align: center; font-size: 8pt;
+          color: #8a1f1f; }
+.title { margin: 0 0 3mm; font-size: 14pt; font-weight: bold; }
+.details { width: 100%; margin-bottom: 4mm; border-collapse: collapse; }
+.details td { padding: 0; font-weight: bold; }
+.details td:last-child { text-align: left; }
+.main { width: 100%; border-collapse: collapse; }
+.main th { background: #24415f; color: #fff; padding: 1.6mm 1mm;
+           text-align: center; }
+.main td { padding: 1.15mm 1mm; text-align: center; white-space: nowrap;
+           border-bottom: 0.3pt solid #b9c2cc; }
+.main tr { page-break-inside: avoid; }
+.main .shabbat td { background: #e3e7ec; }
+.main .totals td { font-weight: bold; border-top: 1.2pt solid #24415f;
+                   border-bottom: 1.2pt solid #24415f; }
+.type-b .main th, .type-b .main td { border: 0.5pt solid #7d8894; }
+.type-b .main td { height: 6mm; }
+.summary { width: 75mm; margin: 5mm 0; border-collapse: collapse;
+           page-break-inside: avoid; }
+.type-b .summary { margin-top: 0; }
+.summary td { border: 0.5pt solid #7d8894; padding: 1.1mm 2.5mm; }
+.summary td:last-child { width: 28mm; font-weight: bold; text-align: center; }
+"""
+
+
+def _text(value: Any) -> str:
+    return escape(str(value if value is not None else ""))
+
 
 class HtmlRenderer(BaseRenderer):
-    """מחלקה אחראית על יצירת מחרוזת ה-HTML בעיצוב תעשייתי מדויק ונאמן למקור"""
+    """בונה את דף ה-HTML של הדוח לפי הפריסה של הסוג שלו."""
 
     def render_html_string(self, report_data: Dict[str, Any]) -> str:
-        report_type = report_data.get("report_type", "A").upper()
-        layout = REPORT_LAYOUTS.get(report_type, REPORT_LAYOUTS["A"])
-        columns = layout["columns"]
+        report_type = str(report_data.get("report_type", "")).upper()
+        if report_type not in REPORT_LAYOUTS:
+            raise ValueError(f"אין פריסה לסוג דוח: {report_type!r}")
 
-        headers_html = "".join(f"<th>{title}</th>" for title, _ in columns)
-        rows_html = "".join(
-            "<tr>" + "".join(f"<td>{row.get(field, '')}</td>" for _, field in columns) + "</tr>"
-            for row in report_data.get("rows", [])
-        )
-
-        summary = report_data.get("summary_data", {})
-        employee_name = report_data.get("employee_name", "שם עובד פיקטיבי")
-        month_year = report_data.get("month_year", "01/2023")
-        company_name = report_data.get("company_name", "נ.ע. הנשר כח אדם בע\"מ")
+        layout = REPORT_LAYOUTS[report_type]
+        summary = self._summary_table(layout, report_data["summary_data"])
+        table = self._main_table(layout, report_data)
+        body = summary + table if report_type == "B" else table + summary
 
         if report_type == "B":
-            # סוג B: טבלת סיכום עליונה הכוללת את שם העובד בתוכה, ופס כותרת שחור מתחתיה
-            summary_html = f"""
-            <div class="header-summary-container">
-                <table class="top-summary-table">
-                    <tr>
-                        <td class="lbl-cell">שם העובד</td>
-                    
-                        <td class="val-cell">{employee_name}</td>
-                    </tr>
-                    <tr>
-                        <td class="lbl-cell">סה"כ ימי עבודה לחודש</td>
-                    
-                        <td class="val-cell">{summary.get('total_days', '')}</td>
-                    </tr>
-                    <tr>
-                        <td class="lbl-cell">סה"כ שעות חודשיות</td>
-                    
-                        <td class="val-cell">{summary.get('total_hours', '')}</td>
-                    </tr>
-                    <tr>
-                        <td class="lbl-cell">מחיר לשעה</td>
-                    
-                        <td class="val-cell">{summary.get('hourly_rate', '')}</td>
-                    </tr>
-                    <tr>
-                        <td class="lbl-cell">סה"כ לתשלום</td>
-                    
-                        <td class="val-cell">{summary.get('total_pay', '')}</td>
-                    </tr>
-                </table>
-                <div class="card-title-bar">
-                    <span>כרטיס עובד לחודש: {month_year}</span>
-                </div>
-            </div>
-            """
-            top_summary = summary_html
-            bottom_summary = ""
-            table_class = "main-table-b"
+            context = f"כרטיס עובד לחודש: {report_data.get('month_year', '')}"
         else:
-            # סוג A: כותרת עליונה עם שם החברה ושם העובד, וסיכום בתחתית
-            summary_html = f"""
-            <div class="bottom-summary-container">
-                <table class="bottom-summary-table">
-                    <tr><td>{summary.get('total_days', 0)}</td><td>ימים</td></tr>
-                    <tr><td>{summary.get('total_hours', 0)}</td><td>סה"כ שעות</td></tr>
-                    <tr><td>{summary.get('rate_100', 0)}</td><td>שעות 100%</td></tr>
-                    <tr><td>{summary.get('rate_125', 0)}</td><td>שעות 125%</td></tr>
-                    <tr><td>{summary.get('rate_150', 0)}</td><td>שעות 150%</td></tr>
-                    <tr><td>{summary.get('bonus', 0)}</td><td>בונוס</td></tr>
-                    <tr><td>{summary.get('travel', 0)}</td><td>נסיעות</td></tr>
-                </table>
-            </div>
-            """
-            top_summary = f"""
-            <div class="company-header">
-                <span>{company_name}</span>
-                <span style="float: left;">שם העובד : {employee_name}</span>
-            </div>
-            <div style="clear: both; margin-bottom: 10px;"></div>
-            """
-            bottom_summary = summary_html
-            table_class = "main-table-a"
+            context = report_data.get("company_name", "")
 
-        html_content = f"""
-        <!DOCTYPE html>
-        <html lang="he" dir="rtl">
-        <head>
-            <meta charset="UTF-8">
-            <style>
-                body {{ 
-                    font-family: 'David', 'Arial', sans-serif; 
-                    direction: rtl; 
-                    margin: 20px; 
-                    color: #000000; 
-                    font-size: 10pt;
-                }}
-                .company-header {{
-                    font-weight: bold;
-                    margin-bottom: 5px;
-                    font-size: 11pt;
-                    width: 85%;
-                }}
-                .company-header span:last-child {{
-                    float: left;
-                }}
-                .header-summary-container {{
-                    margin-bottom: 15px;
-                    width: 85%;
-                }}
-                .top-summary-table {{
-                    width: 320px;
-                    float: left;
-                    border-collapse: collapse;
-                    border: 1.5px solid #000;
-                }}
-                .top-summary-table td {{
-                    border: 1px solid #000;
-                    padding: 3px 6px;
-                    font-size: 9.5pt;
-                }}
-                .top-summary-table .val-cell {{
-                    text-align: left;
-                    font-weight: bold;
-                }}
-                .top-summary-table .lbl-cell {{
-                    text-align: right;
-                }}
-                .card-title-bar {{
-                    clear: both;
-                    background-color: #222;
-                    color: #fff;
-                    padding: 5px 10px;
-                    font-weight: bold;
-                    margin-top: 10px;
-                    font-size: 10pt;
-                    width: 85%;
-                }}
+        return f"""<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<title>{_text(report_data.get("layout_title", "דוח נוכחות"))}</title>
+<style>{STYLES}</style>
+</head>
+<body class="type-{report_type.lower()}">
+<div class="footer">{_text(report_data.get("footer_text", ""))}</div>
+<h1 class="title">{_text(report_data.get("layout_title", "דוח נוכחות"))}</h1>
+<table class="details"><tr>
+<td>{_text(context)}</td>
+<td>שם העובד: {_text(report_data.get("employee_name", ""))}</td>
+</tr></table>
+{body}
+</body>
+</html>"""
 
-                /* סוג B - טבלה עם מסגרות מלאות */
-                table.main-table-b {{ 
-                    width: 85%; 
-                    border-collapse: collapse; 
-                    margin-top: 5px; 
-                    margin-bottom: 5px;
-                }}
-                table.main-table-b th, table.main-table-b td {{ 
-                    border: 1px solid #000000; 
-                    padding: 3px 5px; 
-                    text-align: center; 
-                    font-size: 9.5pt;
-                }}
-                table.main-table-b th {{ 
-                    background-color: #dcdcdc; 
-                    font-weight: bold; 
-                }}
+    @staticmethod
+    def _main_table(layout: Dict[str, Any], report_data: Dict[str, Any]) -> str:
+        columns = layout["columns"]
+        header = "".join(f"<th>{_text(title)}</th>" for title, _ in columns)
 
-                /* סוג A - טבלה צרה ללא קווים אנכיים, רק קווים אופקיים עדינים */
-                table.main-table-a {{ 
-                    width: 85%; 
-                    border-collapse: collapse; 
-                    margin-top: 5px; 
-                    margin-bottom: 5px;
-                    border-top: 2px solid #000;
-                    border-bottom: 2px solid #000;
-                }}
-                table.main-table-a th {{ 
-                    background-color: #dcdcdc; 
-                    font-weight: bold; 
-                    border-left: none;
-                    border-right: none;
-                    border-bottom: 2px solid #000;
-                    padding: 4px 6px;
-                    font-size: 9.5pt;
-                }}
-                table.main-table-a td {{ 
-                    border-left: none;
-                    border-right: none;
-                    border-top: 1px solid #ccc;
-                    border-bottom: 1px solid #ccc;
-                    padding: 3px 6px; 
-                    text-align: center; 
-                    font-size: 9.5pt;
-                }}
+        rows = []
+        for row in report_data["rows"]:
+            css = ' class="shabbat"' if row.get("is_shabbat") else ""
+            cells = "".join(f"<td>{_text(row.get(name))}</td>" for _, name in columns)
+            rows.append(f"<tr{css}>{cells}</tr>")
 
-                .bottom-summary-container {{
-                    margin-top: 15px;
-                    float: left;
-                    width: 250px;
-                }}
-                .bottom-summary-table {{
-                    border-collapse: collapse;
-                    border: 1.5px solid #000;
-                    width: 100%;
-                }}
-                .bottom-summary-table td {{
-                    border: 1px solid #000;
-                    padding: 3px 8px;
-                    text-align: center;
-                    font-size: 9.5pt;
-                }}
-                .bottom-summary-table td:first-child {{
-                    font-weight: bold;
-                    text-align: left;
-                    width: 40%;
-                }}
-                .bottom-summary-table td:last-child {{
-                    text-align: right;
-                    width: 60%;
-                }}
-            </style>
-        </head>
-        <body>
-            {top_summary}
-            <table class="{table_class}">
-                <thead><tr>{headers_html}</tr></thead>
-                <tbody>{rows_html}</tbody>
-            </table>
-            {bottom_summary}
-        </body>
-        </html>
-        """
-        return html_content
+        if layout["totals"]:
+            summary = report_data["summary_data"]
+            cells = "".join(
+                f"<td>{_text(summary.get(layout['totals'].get(name)))}</td>"
+                for _, name in columns
+            )
+            rows.append(f'<tr class="totals">{cells}</tr>')
+
+        return (
+            f'<table class="main"><thead><tr>{header}</tr></thead>'
+            f'<tbody>{"".join(rows)}</tbody></table>'
+        )
+
+    @staticmethod
+    def _summary_table(layout: Dict[str, Any], summary: Dict[str, Any]) -> str:
+        rows = "".join(
+            f"<tr><td>{_text(label)}</td><td>{_text(summary.get(name))}</td></tr>"
+            for label, name in layout["summary"]
+        )
+        return f'<table class="summary">{rows}</table>'
 
     def render(self, report_data: Dict[str, Any], output_path: Any) -> None:
-        html_content = self.render_html_string(report_data)
-        out_p = Path(output_path)
-        out_p.parent.mkdir(parents=True, exist_ok=True)
-        out_p.write_text(html_content, encoding="utf-8")
+        output_path = Path(output_path)
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+        output_path.write_text(self.render_html_string(report_data), encoding="utf-8")

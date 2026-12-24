@@ -1,45 +1,75 @@
-
+import argparse
+import logging
+import os
+import sys
 from pathlib import Path
+from urllib.parse import unquote
 
-from src.pipeline import process_pdf as run_pipeline
+from src.pipeline import process_pdf
+
+# ===== כאן מזינים את הנתיב לדוח המקורי (בין המירכאות) =====
+INPUT_PDF = r"C:\Users\rache\Downloads\מסמכים\n_r_10_n.pdf"
+
+# התיקייה שבה נשמר הדוח החדש
+OUTPUT_DIR = Path.home() / "Downloads"
 
 
-def process_pdf(input_pdf, output_pdf=None):
-    """
-    מקבלת קובץ PDF ומפעילה את כל תהליך העיבוד:
-    OCR -> זיהוי סוג דוח -> Parser -> יצירת נתונים סינתטיים
-    -> HTML -> PDF.
+def to_path(value: str) -> Path:
+    """מקבל נתיב רגיל, או כתובת file:/// שהועתקה מהדפדפן."""
+    value = value.strip().strip('"')
+    if value.lower().startswith("file:"):
+        value = unquote(value[len("file:"):]).lstrip("/\\")
+    return Path(value)
 
-    מחזירה את הנתיב לקובץ ה-PDF שנוצר.
-    """
 
-    input_path = Path(input_pdf)
+def open_file(path: str) -> None:
+    """פותח את הדוח בתוכנת ברירת המחדל. כישלון בפתיחה אינו כישלון ביצירה."""
+    if not hasattr(os, "startfile"):  # קיים רק ב-Windows
+        return
+    try:
+        os.startfile(path)
+    except OSError as error:
+        print(f"הקובץ נשמר, אך לא נפתח אוטומטית: {error}", file=sys.stderr)
 
-    if not input_path.is_file():
-        raise FileNotFoundError(
-            f"קובץ ה-PDF לא נמצא: {input_path}"
-        )
 
-    if output_pdf is None:
-        output_path = input_path.with_name(
-            f"{input_path.stem}_synthetic.pdf"
-        )
-    else:
-        output_path = Path(output_pdf)
+def main() -> int:
+    # במסוף Windows קידוד ברירת המחדל עלול לא לתמוך בעברית
+    for stream in (sys.stdout, sys.stderr):
+        stream.reconfigure(encoding="utf-8")
 
-    result = run_pipeline(
-        input_pdf=str(input_path),
-        output_pdf=str(output_path)
+    parser = argparse.ArgumentParser(
+        description="יצירת דוח נוכחות סינתטי מדוח PDF סרוק"
     )
+    parser.add_argument(
+        "input_pdf", type=to_path, nargs="?", default=to_path(INPUT_PDF),
+        help="הדוח המקורי (ברירת מחדל: INPUT_PDF שבראש הקובץ)",
+    )
+    parser.add_argument(
+        "-o", "--output", type=Path,
+        help="קובץ הפלט (ברירת מחדל: <שם המקור>_synthetic.pdf בתיקיית ההורדות)",
+    )
+    parser.add_argument("--seed", type=int, help="מספר קבוע לקבלת פלט זהה בכל הרצה")
+    parser.add_argument(
+        "--no-open", action="store_true", help="לא לפתוח את הדוח לאחר היצירה"
+    )
+    args = parser.parse_args()
 
-    return Path(result["output_pdf"])
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
+    # weasyprint ו-fontTools כותבים ליומן פרטים פנימיים רבים
+    for name in ("weasyprint", "fontTools"):
+        logging.getLogger(name).setLevel(logging.ERROR)
+
+    output = args.output or OUTPUT_DIR / f"{args.input_pdf.stem}_synthetic.pdf"
+    try:
+        result = process_pdf(str(args.input_pdf), str(output), args.seed)
+    except Exception as error:
+        print(f"שגיאה: {error}", file=sys.stderr)
+        return 1
+    print(f"הקובץ נוצר בהצלחה: {result['output_pdf']}")
+    if not args.no_open:
+        open_file(result["output_pdf"])
+    return 0
 
 
 if __name__ == "__main__":
-    try:
-        result = process_pdf(
-            r"C:\Users\rache\Downloads\aaaa\n_r_10_n.pdf"       )
-        print(f"הקובץ נוצר בהצלחה: {result}")
-
-    except Exception as error:
-        print(f"שגיאה: {error}")
+    sys.exit(main())

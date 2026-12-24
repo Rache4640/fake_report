@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+.pytest_cache/
+.idea/
+.vscode/
+
+# דוחות נוכחות עלולים להכיל מידע אישי
+*.pdf
+output/

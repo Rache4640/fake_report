@@ -1,57 +1,33 @@
-
+import logging
 import re
 
-from parsers.base_parser import BaseParser
-from parsers.type_a_parser import TypeAParser
-from parsers.type_b_parser import TypeBParser
+from .base_parser import BaseParser
+from .type_a_parser import TypeAParser
+from .type_b_parser import TypeBParser
+
+logger = logging.getLogger(__name__)
+
+# סימנים שמופיעים רק באחד מהסוגים. "שבת" מופיעה בשניהם ולכן אינה סימן.
+TYPE_A_MARKERS = ["הנשר", "מקום", "הפסקה", "125%", "150%"]
+TYPE_B_MARKERS = [
+    "מחירלשעה", "סהכלתשלום", "שעותחודשיות", "ימיעבודהלחודש", "כרטיסעובד",
+]
 
 
 def normalize_text(text: str) -> str:
-    """מסיר רווחים וסימני פיסוק כדי להתמודד עם שיבושי OCR."""
-    text = text.replace("\u200e", "").replace("\u200f", "")
-    return re.sub(r"[^\w]", "", text)
+    """מסיר רווחים ופיסוק. % נשמר, כדי ש-15:00 לא ייראה כמו 150%."""
+    return re.sub(r"[^\w%]", "", text)
 
 
 def get_parser(raw_text: str) -> BaseParser:
     normalized = normalize_text(raw_text)
+    a_matches = [marker for marker in TYPE_A_MARKERS if marker in normalized]
+    b_matches = [marker for marker in TYPE_B_MARKERS if marker in normalized]
+    logger.debug("סימני A: %s, סימני B: %s", a_matches, b_matches)
 
-    # סימנים ייחודיים לדוח מסוג B
-    type_b_markers = [
-        "מחירלשעה",
-        "סהכלתשלום",
-        "סהכשתשלום",
-        "שעותחודשיות",
-    ]
-
-    b_matches = [
-        marker for marker in type_b_markers
-        if marker in normalized
-    ]
-
-    if len(b_matches) >= 2:
-        print(f"זוהה דוח מסוג B. סימנים: {b_matches}")
-        return TypeBParser()
-
-    # סימנים ייחודיים לדוח מסוג A
-    type_a_markers = [
-        "מקום",
-        "הפסקה",
-        "125",
-        "150",
-        "שבת",
-    ]
-
-    a_matches = [
-        marker for marker in type_a_markers
-        if marker in normalized
-    ]
-
-    if len(a_matches) >= 2:
-        print(f"זוהה דוח מסוג A. סימנים: {a_matches}")
-        return TypeAParser()
-
-    raise ValueError(
-        f"לא ניתן לזהות את סוג הדוח. "
-        f"סימני A: {a_matches}, סימני B: {b_matches}"
-    )
-
+    if len(a_matches) == len(b_matches):
+        raise ValueError(
+            "לא ניתן לזהות את סוג הדוח. "
+            f"סימני A: {a_matches}, סימני B: {b_matches}"
+        )
+    return TypeAParser() if len(a_matches) > len(b_matches) else TypeBParser()
